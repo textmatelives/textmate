@@ -1,6 +1,7 @@
 #import "FFTextFieldViewController.h"
 #import <OakAppKit/OakSyntaxFormatter.h>
 #import <OakAppKit/OakPasteboard.h>
+#import <OakAppKit/OakScaledContainerView.h>
 #import <OakAppKit/OakPasteboardSelector.h>
 #import <OakAppKit/OakUIConstructionFunctions.h>
 #import <bundles/bundles.h>
@@ -36,6 +37,8 @@
 
 	self.myIntrinsicContentSize = NSMakeSize(NSViewNoIntrinsicMetric, MAX(22, MIN([cell cellSizeForBounds:NSMakeRect(0, 0, NSWidth([self bounds]), CGFLOAT_MAX)].height, 225)));
 	[self invalidateIntrinsicContentSize];
+	if(self.window)
+		OakSnapWindowToContent(self.window);
 }
 
 // The field answers the bundle system with its grammar scope (e.g. the
