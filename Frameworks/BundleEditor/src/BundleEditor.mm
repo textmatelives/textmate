@@ -3,6 +3,7 @@
 #import "PropertiesViewController.h"
 #import "OakRot13Transformer.h"
 #import "be_entry.h"
+#import <OakFoundation/OakFoundation.h>
 #import <OakFoundation/NSString Additions.h>
 #import <OakFoundation/OakStringListTransformer.h>
 #import <OakAppKit/NSAlert Additions.h>
@@ -88,6 +89,7 @@
 - (BOOL)paneTableViewDidPressLeftArrow:(NSTableView*)tableView;
 - (void)deleteDividerAtAnchor:(NSMenuItem*)sender;
 - (void)deleteCategoryAtAnchor:(NSMenuItem*)sender;
+- (void)deleteItemAtAnchor:(NSMenuItem*)sender;
 - (void)flushPendingRebuild;
 - (NSMenu*)contextMenuForTableView:(NSTableView*)tableView row:(NSInteger)row;
 - (void)renameCategoryAtAnchor:(NSMenuItem*)sender;
@@ -747,7 +749,21 @@ static CGFloat const kPaneWidth = 190;
 
 - (void)delete:(id)sender
 {
-	if(bundleItem && bundleItem->move_to_trash())
+	if(!bundleItem)
+		return;
+	// Trashing fires an async FSEvent reload from disk (plus the explicit
+	// reloadPath: below), which would visually wipe any unstaged moves, so
+	// persist first. Snapshot for rollback.
+	std::map<bundles::item_ptr, plist::dictionary_t> savedChanges = changes;
+	changes.erase(bundleItem); // doomed anyway; keeps save from pointlessly writing it
+	[self saveDocument:nil];
+	if(!changes.empty())
+	{
+		changes = savedChanges;
+		[self didChangeModifiedState];
+		return;
+	}
+	if(bundleItem->move_to_trash())
 	{
 		OakPlayUISound(OakSoundDidTrashItemUISound);
 		bundles::item_ptr trashedItem = bundleItem;
@@ -783,7 +799,6 @@ static CGFloat const kPaneWidth = 190;
 		if(newSelectedItem)
 			[self revealBundleItem:newSelectedItem];
 
-		changes.erase(trashedItem);
 		bundles::remove_item(trashedItem);
 		[self didChangeModifiedState];
 
@@ -1126,7 +1141,13 @@ static CGFloat const kPaneWidth = 190;
 		NSMenuItem* menuItem = [menu addItemWithTitle:@"Copy UUID" action:@selector(copyUUID:) keyEquivalent:@""];
 		menuItem.target = self;
 		menuItem.representedObject = [NSString stringWithCxxString:item->uuid()];
-		[self addInsertItemsToMenu:menu forEntry:entry inTableView:tableView];
+		NSArray* anchor = [self addInsertItemsToMenu:menu forEntry:entry inTableView:tableView];
+		if(anchor && item->kind() != bundles::kItemTypeBundle)
+		{
+			NSMenuItem* deleteItem = [menu insertItemWithTitle:@"Delete Item" action:@selector(deleteItemAtAnchor:) keyEquivalent:@"" atIndex:0];
+			deleteItem.target = self;
+			deleteItem.representedObject = anchor;
+		}
 	}
 	else
 	{
@@ -1922,6 +1943,71 @@ static std::vector<std::string> menuEntryStrings (plist::dictionary_t const& inf
 		bundles::notification_batch_t batch;
 		bundles::remove_from_menu(parentMenu, submenu->uuid());
 		bundles::remove_item(submenu);
+	}
+
+	// The removal notification rebuilt the panes synchronously: hold position.
+	NSTableView* tableView = paneTables[pane];
+	if(NSInteger rows = [tableView numberOfRows])
+		[tableView selectRowIndexes:[NSIndexSet indexSetWithIndex:MIN((NSInteger)index, rows - 1)] byExtendingSelection:NO];
+	[self didChangeModifiedState];
+}
+
+// Delete the file-backed item at the anchor row: trash its file, drop any
+// staged edits so a later save cannot resurrect it, then remove its uuid
+// from the menu (plist) and the index. Single-path items only; no
+// confirmation, Trash is recoverable.
+- (void)deleteItemAtAnchor:(NSMenuItem*)sender
+{
+	oak::uuid_t parentMenu;
+	bundles::item_ptr bundle;
+	size_t at = 0;
+	NSInteger pane = -1;
+	if(![self insertionTargetForAnchor:[sender representedObject] parentMenu:&parentMenu bundle:&bundle atIndex:&at pane:&pane])
+		return;
+	// insertionTargetForAnchor reports the slot below the anchor row.
+	if(at == 0 || at - 1 >= paneEntries[pane].size())
+		return;
+	size_t const index = at - 1;
+	bundles::item_ptr item = paneEntries[pane][index]->represented_item();
+	if(!item || item == bundles::item_t::menu_item_separator() || item->kind() == bundles::kItemTypeMenu || item->kind() == bundles::kItemTypeBundle)
+	{
+		os_log_error(OS_LOG_DEFAULT, "BundleEditor: delete item refused, row %lu is not a plain item", (unsigned long)index);
+		return;
+	}
+
+	std::string const bundleStr = to_s(bundle->uuid()), menuStr = to_s(parentMenu), itemStr = to_s(item->uuid());
+
+	// Trashing fires an async FSEvent reload from disk, which would visually
+	// wipe any unstaged moves, so persist first. Snapshot for rollback.
+	auto base = changes.find(bundle);
+	plist::dictionary_t infoPlist = base != changes.end() ? base->second : bundle->plist();
+	if(!bundles::remove_uuid_from_main_menu(infoPlist, bundleStr, menuStr, itemStr))
+	{
+		os_log_error(OS_LOG_DEFAULT, "BundleEditor: delete item failed for %{public}s", itemStr.c_str());
+		return;
+	}
+	std::map<bundles::item_ptr, plist::dictionary_t> savedChanges = changes;
+	if(!plist::equal(infoPlist, bundle->plist()))
+		changes[bundle] = infoPlist;
+	changes.erase(item); // doomed anyway; keeps save from pointlessly writing it
+	[self saveDocument:nil];
+	if(!changes.empty())
+	{
+		changes = savedChanges;
+		[self didChangeModifiedState];
+		return;
+	}
+	if(!item->move_to_trash())
+	{
+		os_log_error(OS_LOG_DEFAULT, "BundleEditor: delete item failed, could not trash %{public}s", itemStr.c_str());
+		changes = savedChanges;
+		[self didChangeModifiedState];
+		return;
+	}
+	{
+		bundles::notification_batch_t batch;
+		bundles::remove_from_menu(parentMenu, item->uuid());
+		bundles::remove_item(item);
 	}
 
 	// The removal notification rebuilt the panes synchronously: hold position.
