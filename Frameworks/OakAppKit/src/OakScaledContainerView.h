@@ -21,5 +21,10 @@
 // Installs contentView in a window inside an OakScaledContainerView.
 void OakSetScaledWindowContentView (NSWindow* window, NSView* contentView);
 
+// Sets the window's content height to the content's fitting height (the
+// scaled container's intrinsic size), keeping the top edge in place.
+// Unlike the grow-only fit at install time, this also shrinks.
+void OakSnapWindowToContent (NSWindow* window);
+
 // The scale of the OakScaledContainerView that view is inside, or 1: the window points per point of view.
 CGFloat OakScaledContainerScaleForView (NSView* view);
