@@ -214,8 +214,7 @@ static NSMutableDictionary* SharedChoosers;
 {
 	auto updateDefaultButton = ^NSEvent*(NSEvent* event){
 		BOOL optionDown = (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagOption;
-		if([_pasteboard isEqual:OakPasteboard.findPasteboard])
-			_actionButton.title = optionDown ? @"Find in Project" : @"Find Next";
+		_actionButton.title = optionDown ? @"Find in Project" : @"Find Next";
 		return event;
 	};
 
