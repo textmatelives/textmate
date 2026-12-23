@@ -270,6 +270,14 @@ in the hierachy returns YES, the key (equivalent) event is then passed to the me
 	[self webView:webView didFinishNavigation:navigation];
 }
 
+- (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation
+{
+	// Set the print zoom as soon as the document exists: didFinishNavigation:
+	// waits on subresources, so a slow or offline MathJax/Mermaid CDN would
+	// otherwise leave a ⌘P pressed right after the text appears printing at 1.
+	[webView evaluateJavaScript:OakWebPreviewPrintZoomScript(OakWebPreviewZoom()) completionHandler:nil];
+}
+
 - (void)webView:(WKWebView*)webView didFinishNavigation:(WKNavigation*)navigation
 {
 	_statusBar.canGoBack    = webView.canGoBack;
