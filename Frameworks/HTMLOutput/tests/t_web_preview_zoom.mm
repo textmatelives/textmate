@@ -24,6 +24,7 @@ void test_print_zoom_script ()
 {
 	OAK_ASSERT([OakWebPreviewPrintZoomScript(1.0) isEqualToString:@"document.documentElement.style.setProperty('--tm-print-zoom', '1');"]);
 	OAK_ASSERT([OakWebPreviewPrintZoomScript(1.21) isEqualToString:@"document.documentElement.style.setProperty('--tm-print-zoom', '1.21');"]);
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(1.1) isEqualToString:@"document.documentElement.style.setProperty('--tm-print-zoom', '1.1');"]); // no IEEE-754 tail
 }
 
 void test_print_zoom_script_is_clamped ()
