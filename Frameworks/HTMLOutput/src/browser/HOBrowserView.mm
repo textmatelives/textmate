@@ -6,6 +6,7 @@
 #import "../helpers/OakFileHandleURLSchemeHandler.h"
 #import "../helpers/OakSystemCommandURLSchemeHandler.h"
 #import "../helpers/OakWebPreviewAppearance.h"
+#import "../helpers/OakWebPreviewPrintStyle.h"
 #import "../helpers/OakWebPreviewTheme.h"
 #import "../helpers/OakWebPreviewZoom.h"
 #import <OakAppKit/OakUIConstructionFunctions.h>
@@ -34,6 +35,7 @@ static NSString* EscapeHTML (NSString* str)
 		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(uiFontScaleFactorDidChange:) name:OakWebPreviewZoomDidChangeNotification object:nil];
 		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(webPreviewThemeDidChange:) name:OakWebPreviewThemeDidChangeNotification object:nil];
 		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(webPreviewAppearanceDidChange:) name:OakWebPreviewAppearanceDidChangeNotification object:nil];
+		[NSNotificationCenter.defaultCenter addObserver:self selector:@selector(webPreviewPrintStyleDidChange:) name:OakWebPreviewPrintStyleDidChangeNotification object:nil];
 
 		_statusBar = [[HOStatusBar alloc] initWithFrame:NSZeroRect];
 		_statusBar.delegate = _webView;
@@ -81,7 +83,7 @@ static NSString* EscapeHTML (NSString* str)
 
 	// The tab already names the page: hide the header band Bundle Support puts on top of it before it can paint,
 	// the same way its own hide_header() does after the fact
-	WKUserScript* hideHeader = [[WKUserScript alloc] initWithSource:@"(function(){ var style = document.createElement('style'); style.textContent = '#tm_webpreview_header { display: none !important; } #tm_webpreview_content { margin-top: 1em !important; }'; document.documentElement.appendChild(style); })();"
+	WKUserScript* hideHeader = [[WKUserScript alloc] initWithSource:@"(function(){ var style = document.createElement('style'); style.textContent = '#tm_webpreview_header { display: none !important; } @media screen { #tm_webpreview_content { margin-top: 1em !important; } }'; document.documentElement.appendChild(style); })();"
 		injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
 	[config.userContentController addUserScript:hideHeader];
 
@@ -103,9 +105,25 @@ static NSString* EscapeHTML (NSString* str)
 	return NO;
 }
 
+// The two things the print stylesheet reads from the document element: the
+// zoom custom property and the print-style attribute. A fresh document
+// loses both, so re-apply them on commit and finish as well as on change.
+- (void)applyPrintSettingsToWebView:(WKWebView*)webView
+{
+	[webView evaluateJavaScript:[OakWebPreviewPrintZoomScript(OakWebPreviewZoom()) stringByAppendingString:OakWebPreviewPrintStyleScript(OakWebPreviewPrintStyleMode())] completionHandler:nil];
+}
+
 - (void)uiFontScaleFactorDidChange:(NSNotification*)aNotification
 {
 	_webView.pageZoom = OakUIFontScaleFactor() * OakWebPreviewZoom();
+	// Keep the print stylesheet's zoom in step; this fires on every zoom
+	// change, so a ⌘P straight after ⌘+ already sees the current value.
+	[self applyPrintSettingsToWebView:_webView];
+}
+
+- (void)webPreviewPrintStyleDidChange:(NSNotification*)aNotification
+{
+	[self applyPrintSettingsToWebView:_webView];
 }
 
 - (void)webPreviewAppearanceDidChange:(NSNotification*)aNotification
@@ -267,12 +285,22 @@ in the hierachy returns YES, the key (equivalent) event is then passed to the me
 	[self webView:webView didFinishNavigation:navigation];
 }
 
+- (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation
+{
+	// Set the print settings as soon as the document exists: didFinishNavigation:
+	// waits on subresources, so a slow or offline MathJax/Mermaid CDN would
+	// otherwise leave a ⌘P pressed right after the text appears printing at 1.
+	[self applyPrintSettingsToWebView:webView];
+}
+
 - (void)webView:(WKWebView*)webView didFinishNavigation:(WKNavigation*)navigation
 {
 	_statusBar.canGoBack    = webView.canGoBack;
 	_statusBar.canGoForward = webView.canGoForward;
 	_statusBar.busy         = NO;
 	_statusBar.progress     = 0;
+	// A fresh document loses the settings set on the old one.
+	[self applyPrintSettingsToWebView:webView];
 }
 
 - (void)showLoadErrorForURL:(NSURL*)url error:(NSError*)error

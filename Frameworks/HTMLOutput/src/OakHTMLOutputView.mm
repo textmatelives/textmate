@@ -353,10 +353,14 @@ static std::string page_key (NSURL* url)
 
 - (IBAction)printDocument:(id)sender
 {
-	// Half-inch margins instead of the shared print info's inch-plus, and the on-screen zoom carries over to paper
+	// Half-inch margins instead of the shared print info's inch-plus. The
+	// scaling factor stays 1.0: above 1.0 WebKit lays the page out at the
+	// unscaled printable width and then tiles it horizontally across extra
+	// pages instead of rewrapping. The preview zoom reaches paper through
+	// the `--tm-print-zoom` CSS custom property instead (OakWebPreviewZoom.h).
 	NSPrintInfo* printInfo = [NSPrintInfo.sharedPrintInfo copy];
 	printInfo.topMargin = printInfo.bottomMargin = printInfo.leftMargin = printInfo.rightMargin = 36;
-	printInfo.scalingFactor = OakWebPreviewZoom();
+	printInfo.scalingFactor = 1.0;
 	NSPrintOperation* printOp = [self.webView printOperationWithPrintInfo:printInfo];
 	[[printOp printPanel] setOptions:[[printOp printPanel] options] | NSPrintPanelShowsPaperSize | NSPrintPanelShowsOrientation];
 	[printOp runOperationModalForWindow:self.window delegate:nil didRunSelector:NULL contextInfo:nil];
