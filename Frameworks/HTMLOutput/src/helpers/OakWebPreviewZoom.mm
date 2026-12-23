@@ -35,6 +35,15 @@ double OakWebPreviewZoom ()
 	return zoom >= kOakWebPreviewZoomMinimum && zoom <= kOakWebPreviewZoomMaximum ? zoom : 1.0;
 }
 
+NSString* OakWebPreviewPrintZoomScript (double zoom)
+{
+	// JSON serialization writes the number with a POSIX decimal point,
+	// whatever the user's locale.
+	NSData* json = [NSJSONSerialization dataWithJSONObject:@(clamp(zoom)) options:NSJSONWritingFragmentsAllowed error:nil];
+	NSString* value = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
+	return [NSString stringWithFormat:@"document.documentElement.style.setProperty('--tm-print-zoom', '%@');", value];
+}
+
 void OakWebPreviewSetZoom (double zoom)
 {
 	zoom = clamp(zoom);

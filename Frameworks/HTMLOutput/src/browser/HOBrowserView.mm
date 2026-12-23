@@ -81,7 +81,7 @@ static NSString* EscapeHTML (NSString* str)
 
 	// The tab already names the page: hide the header band Bundle Support puts on top of it before it can paint,
 	// the same way its own hide_header() does after the fact
-	WKUserScript* hideHeader = [[WKUserScript alloc] initWithSource:@"(function(){ var style = document.createElement('style'); style.textContent = '#tm_webpreview_header { display: none !important; } #tm_webpreview_content { margin-top: 1em !important; }'; document.documentElement.appendChild(style); })();"
+	WKUserScript* hideHeader = [[WKUserScript alloc] initWithSource:@"(function(){ var style = document.createElement('style'); style.textContent = '#tm_webpreview_header { display: none !important; } @media screen { #tm_webpreview_content { margin-top: 1em !important; } }'; document.documentElement.appendChild(style); })();"
 		injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
 	[config.userContentController addUserScript:hideHeader];
 
@@ -106,6 +106,9 @@ static NSString* EscapeHTML (NSString* str)
 - (void)uiFontScaleFactorDidChange:(NSNotification*)aNotification
 {
 	_webView.pageZoom = OakUIFontScaleFactor() * OakWebPreviewZoom();
+	// Keep the print stylesheet's zoom in step; this fires on every zoom
+	// change, so a ⌘P straight after ⌘+ already sees the current value.
+	[_webView evaluateJavaScript:OakWebPreviewPrintZoomScript(OakWebPreviewZoom()) completionHandler:nil];
 }
 
 - (void)webPreviewAppearanceDidChange:(NSNotification*)aNotification
@@ -273,6 +276,8 @@ in the hierachy returns YES, the key (equivalent) event is then passed to the me
 	_statusBar.canGoForward = webView.canGoForward;
 	_statusBar.busy         = NO;
 	_statusBar.progress     = 0;
+	// A fresh document loses the custom property set on the old one.
+	[webView evaluateJavaScript:OakWebPreviewPrintZoomScript(OakWebPreviewZoom()) completionHandler:nil];
 }
 
 - (void)showLoadErrorForURL:(NSURL*)url error:(NSError*)error

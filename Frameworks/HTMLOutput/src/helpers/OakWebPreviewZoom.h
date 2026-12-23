@@ -17,3 +17,10 @@ double OakWebPreviewZoom ();
 
 // Stores `zoom` (clamped) and posts OakWebPreviewZoomDidChangeNotification.
 void OakWebPreviewSetZoom (double zoom);
+
+// JavaScript that stores `zoom` (clamped) in the `--tm-print-zoom` CSS custom
+// property on the document element, where the print stylesheet reads it to
+// scale the printed page. Printing itself must not use the zoom as the print
+// scaling factor: WebKit tiles the laid-out page horizontally instead of
+// rewrapping it (see OakHTMLOutputView's printDocument:).
+NSString* OakWebPreviewPrintZoomScript (double zoom);

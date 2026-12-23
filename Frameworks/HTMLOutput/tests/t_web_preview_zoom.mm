@@ -20,6 +20,20 @@ void test_zoom_steps_are_clamped ()
 	OAK_ASSERT_EQ(OakWebPreviewZoomStep(NAN, -1), OakWebPreviewZoomStep(1.0, -1));
 }
 
+void test_print_zoom_script ()
+{
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(1.0) isEqualToString:@"document.documentElement.style.setProperty('--tm-print-zoom', '1');"]);
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(1.21) isEqualToString:@"document.documentElement.style.setProperty('--tm-print-zoom', '1.21');"]);
+}
+
+void test_print_zoom_script_is_clamped ()
+{
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(0) isEqualToString:OakWebPreviewPrintZoomScript(1.0)]);
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(NAN) isEqualToString:OakWebPreviewPrintZoomScript(1.0)]);
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(42) isEqualToString:OakWebPreviewPrintZoomScript(kOakWebPreviewZoomMaximum)]);
+	OAK_ASSERT([OakWebPreviewPrintZoomScript(0.1) isEqualToString:OakWebPreviewPrintZoomScript(kOakWebPreviewZoomMinimum)]);
+}
+
 void test_stored_zoom_is_validated ()
 {
 	NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
