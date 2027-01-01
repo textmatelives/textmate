@@ -177,6 +177,40 @@ namespace document
 		while(!res.empty() && res[0] == '>')
 			res = trim_copy(res.substr(1));
 
+		// Comment tags: “// Title”, “/* Title */”, “<!-- Title -->”,
+		// “-- Title”, “; Title”, “% Title”, “#Title” (but not a shebang).
+		if(res.rfind("/*", 0) == 0)
+		{
+			res = trim_copy(res.substr(2));
+			if(res.size() >= 2 && res.substr(res.size() - 2) == "*/")
+				res = trim_copy(res.substr(0, res.size() - 2));
+		}
+		else if(res.rfind("<!--", 0) == 0)
+		{
+			res = trim_copy(res.substr(4));
+			if(res.size() >= 3 && res.substr(res.size() - 3) == "-->")
+				res = trim_copy(res.substr(0, res.size() - 3));
+		}
+		else if(res.rfind("//", 0) == 0)
+		{
+			while(!res.empty() && res[0] == '/')
+				res = trim_copy(res.substr(1));
+		}
+		else if(res.rfind("--", 0) == 0)
+		{
+			res = trim_copy(res.substr(2));
+		}
+		else if(!res.empty() && (res[0] == ';' || res[0] == '%'))
+		{
+			while(!res.empty() && (res[0] == ';' || res[0] == '%'))
+				res = trim_copy(res.substr(1));
+		}
+		else if(!res.empty() && res[0] == '#' && (res.size() == 1 || res[1] != '!'))
+		{
+			while(!res.empty() && res[0] == '#')
+				res = trim_copy(res.substr(1));
+		}
+
 		// Surrounding quotes.
 		if(res.size() >= 2 && ((res.front() == '"' && res.back() == '"') || (res.front() == '\'' && res.back() == '\'')))
 			res = trim_copy(res.substr(1, res.size() - 2));
@@ -184,7 +218,7 @@ namespace document
 		if(res.empty())
 			return NULL_STR;
 
-		// Markup, shebangs and comments are not titles.
+		// Markup and shebangs are not titles.
 		if(res[0] == '#' || res[0] == '<' || res[0] == '/' || res[0] == '!' || res[0] == '%')
 			return NULL_STR;
 
@@ -203,7 +237,7 @@ namespace document
 			for(char& c : first_word)
 				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 			static char const* const kCodeStarters[] = {
-				"const", "def", "echo", "for", "from", "func", "function", "if", "import", "include", "int", "let", "package", "private", "public", "return", "static", "switch", "using", "var", "void", "while",
+				"const", "def", "define", "echo", "for", "from", "func", "function", "if", "import", "include", "int", "let", "package", "pragma", "private", "public", "return", "static", "switch", "using", "var", "void", "while",
 			};
 			for(char const* starter : kCodeStarters)
 			{

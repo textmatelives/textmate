@@ -38,11 +38,24 @@ void test_suggested_save_name_truncates_at_a_word_boundary ()
 	OAK_ASSERT([SuggestedBaseName(@"1234567890 1234567890 1234567890 1234567890 1234567890 1234567890 1234567890 end\nBody.") isEqualToString:@"1234567890 1234567890 1234567890 1234567890 1234567890"]);
 }
 
+void test_suggested_save_name_offers_comment_first_lines ()
+{
+	OAK_ASSERT([SuggestedBaseName(@"// TODO: fix the parser\nBody text.") isEqualToString:@"TODO fix the parser"]);
+	OAK_ASSERT([SuggestedBaseName(@"/// Doc Title\nBody text.") isEqualToString:@"Doc Title"]);
+	OAK_ASSERT([SuggestedBaseName(@"/* Big Analysis */\nBody text.") isEqualToString:@"Big Analysis"]);
+	OAK_ASSERT([SuggestedBaseName(@"<!-- Method Notes -->\nBody text.") isEqualToString:@"Method Notes"]);
+	OAK_ASSERT([SuggestedBaseName(@"-- Draft Notes\nBody text.") isEqualToString:@"Draft Notes"]);
+	OAK_ASSERT([SuggestedBaseName(@"; Lisp Title\nBody text.") isEqualToString:@"Lisp Title"]);
+	OAK_ASSERT([SuggestedBaseName(@"% Likelihood Model\nBody text.") isEqualToString:@"Likelihood Model"]);
+	OAK_ASSERT([SuggestedBaseName(@"#Section Notes\nBody text.") isEqualToString:@"Section Notes"]);
+	OAK_ASSERT(SuggestedIsUntitled(@"//\nBody text."));
+}
+
 void test_suggested_save_name_rejects_code_first_lines ()
 {
 	OAK_ASSERT(SuggestedIsUntitled(@"#!/usr/bin/env ruby\nputs 1"));
 	OAK_ASSERT(SuggestedIsUntitled(@"<?xml version=\"1.0\"?>\n<root/>"));
-	OAK_ASSERT(SuggestedIsUntitled(@"// TODO: fix the parser\nint main() {}"));
+	OAK_ASSERT(SuggestedIsUntitled(@"#include <stdio.h>\nint main() {}"));
 	OAK_ASSERT(SuggestedIsUntitled(@"import os\nprint(1)"));
 	OAK_ASSERT(SuggestedIsUntitled(@"x = {a: 1}\nBody text."));
 	OAK_ASSERT(SuggestedIsUntitled(@"a/b testing\nBody text."));
