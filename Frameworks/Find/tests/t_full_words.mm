@@ -1,4 +1,5 @@
 #import <Find/Find.h>
+#import <OakAppKit/OakPasteboard.h>
 
 // The Whole Words checkbox binds to the private fullWords/canFullWords
 // properties; reach them via KVC like t_search_target.mm does.
@@ -62,6 +63,10 @@ void test_full_words_check_box_is_bound ()
 	OAK_ASSERT([[[checkBox infoForBinding:NSValueBinding] objectForKey:NSObservedKeyPathKey] isEqualToString:@"content.fullWords"]);
 	OAK_ASSERT([[[checkBox infoForBinding:NSEnabledBinding] objectForKey:NSObservedKeyPathKey] isEqualToString:@"content.canFullWords"]);
 
+	// The window took its options from the find pasteboard: start from a known state
+	[find setValue:@NO forKey:@"regularExpression"];
+	[find setValue:@NO forKey:@"fullWords"];
+
 	[checkBox performClick:nil]; // end to end: click the box, the property flips
 	OAK_ASSERT(FullWords(find) == YES);
 	[checkBox performClick:nil];
@@ -69,4 +74,35 @@ void test_full_words_check_box_is_bound ()
 
 	[find setValue:@YES forKey:@"regularExpression"];
 	OAK_ASSERT(checkBox.enabled == NO);
+}
+
+// A search with Regular Expression on writes the find pasteboard with the
+// literal-only options masked off, and Find reads its options back from
+// that entry. The round trip must not clear what the user had chosen.
+static BOOL SurvivesRegexpRoundTrip (NSString* key)
+{
+	Find* find = [[Find alloc] init];
+	(void)find.window; // loading the window takes the options from the pasteboard: do it before setting ours
+	OakPasteboardEntry* previous = OakPasteboard.findPasteboard.current;
+	[[find valueForKey:@"findTextFieldViewController"] setValue:[@"round trip " stringByAppendingString:key] forKey:@"stringValue"];
+
+	[find setValue:@YES forKey:key];
+	[find setValue:@YES forKey:@"regularExpression"];
+	[find commitEditing]; // what every find action does first
+	[find setValue:@NO forKey:@"regularExpression"];
+	BOOL res = [[find valueForKey:key] boolValue];
+
+	if(previous) // leave the find pasteboard as it was
+		[OakPasteboard.findPasteboard updatePasteboardWithEntry:previous];
+	return res;
+}
+
+void test_full_words_survives_a_regexp_search ()
+{
+	OAK_ASSERT(SurvivesRegexpRoundTrip(@"fullWords"));
+}
+
+void test_ignore_whitespace_survives_a_regexp_search ()
+{
+	OAK_ASSERT(SurvivesRegexpRoundTrip(@"ignoreWhitespace"));
 }

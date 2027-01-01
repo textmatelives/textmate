@@ -464,8 +464,15 @@ static void SnapWindowToContent (NSWindow* window)
 	OakPasteboardEntry* entry = OakPasteboard.findPasteboard.current;
 	_findTextFieldViewController.stringValue = entry.string;
 	self.regularExpression = entry.regularExpression;
-	self.ignoreWhitespace  = entry.ignoreWhitespace;
-	self.fullWords         = entry.fullWordMatch;
+
+	// Ignore Whitespace and Whole Words only apply to literal searches, and a
+	// regular expression entry always records them as off (see the masked
+	// getters). Such an entry says nothing about them: keep what the user chose.
+	if(!entry.regularExpression)
+	{
+		self.ignoreWhitespace = entry.ignoreWhitespace;
+		self.fullWords        = entry.fullWordMatch;
+	}
 }
 
 - (void)replaceClipboardDidChange:(NSNotification*)aNotification
