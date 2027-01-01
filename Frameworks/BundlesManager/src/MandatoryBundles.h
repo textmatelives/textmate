@@ -35,7 +35,7 @@ static struct TMMandatoryBundle const kTMMandatoryBundles[] = {
 		"B7BC3FFD-6E4B-11D9-91AF-000D93589AF6",
 		"Text",
 		"https://github.com/textmatelives/text.tmbundle",
-		"f3fd9fc98fff95cbb2e466ba6c2caf3eaacf3cae",
+		"b54cf5661e7246e264f6e62c7d9bd5ad910fe711",
 		"Other",
 	},
 	// branch: main
