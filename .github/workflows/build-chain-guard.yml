@@ -9,6 +9,11 @@ name: Build chain guard
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The check is required on main, so the merge queue waits for it too. A pull
+  # request passed it before it was queued: there the job is skipped, which
+  # reports success.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ permissions:
 jobs:
   guard:
     name: Build chain guard
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
