@@ -35,6 +35,19 @@ double OakWebPreviewZoom ()
 	return zoom >= kOakWebPreviewZoomMinimum && zoom <= kOakWebPreviewZoomMaximum ? zoom : 1.0;
 }
 
+NSString* OakWebPreviewPrintZoomScript (double zoom)
+{
+	// Nothing in the app calls setlocale, so snprintf runs in the "C"
+	// locale and the decimal point is always '.'. %.4g also keeps the
+	// value clean: JSON serialization of a double can grow an IEEE-754
+	// tail (1.1 -> 1.1000000000000001), which is valid CSS but noise.
+	// Zoom steps snap to two decimals, so four significant figures lose
+	// nothing.
+	char value[32];
+	snprintf(value, sizeof(value), "%.4g", clamp(zoom));
+	return [NSString stringWithFormat:@"document.documentElement.style.setProperty('--tm-print-zoom', '%s');", value];
+}
+
 void OakWebPreviewSetZoom (double zoom)
 {
 	zoom = clamp(zoom);

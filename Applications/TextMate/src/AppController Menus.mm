@@ -14,6 +14,7 @@
 #import <oak/debug.h>
 #import <BundleMenu/BundleMenu.h>
 #import <HTMLOutput/helpers/OakWebPreviewAppearance.h>
+#import <HTMLOutput/helpers/OakWebPreviewPrintStyle.h>
 #import <HTMLOutput/helpers/OakWebPreviewTheme.h>
 #import <theme/theme.h>
 #import <settings/settings.h>
@@ -119,6 +120,22 @@ static NSString* NameForLocaleIdentifier (NSString* languageCode)
 			item.state = (!item.representedObject && !mode) || [item.representedObject isEqualToString:mode] ? NSControlStateValueOn : NSControlStateValueOff;
 		[aMenu insertItem:item atIndex:index++];
 	}
+
+	NSString* printStyle = OakWebPreviewPrintStyleMode();
+	MBMenu const printStyleItems = {
+		{ @"Print Style", @selector(nop:) },
+		{ @"Article",     @selector(takeWebPreviewPrintStyleFrom:), .indent = 1, .target = self, .representedObject = kOakWebPreviewPrintStyleArticle   },
+		{ @"Code",        @selector(takeWebPreviewPrintStyleFrom:), .indent = 1, .target = self, .representedObject = kOakWebPreviewPrintStyleTechnical },
+		{ /* -------- */ },
+	};
+	NSMenu* printStyleMenu = MBCreateMenu(printStyleItems);
+	for(NSMenuItem* item in [printStyleMenu.itemArray copy])
+	{
+		[printStyleMenu removeItem:item];
+		if(item.action == @selector(takeWebPreviewPrintStyleFrom:))
+			item.state = [item.representedObject isEqualToString:printStyle] ? NSControlStateValueOn : NSControlStateValueOff;
+		[aMenu insertItem:item atIndex:index++];
+	}
 }
 
 - (void)takeWebPreviewThemeFrom:(id)sender
@@ -130,6 +147,11 @@ static NSString* NameForLocaleIdentifier (NSString* languageCode)
 - (void)takeWebPreviewAppearanceFrom:(id)sender
 {
 	OakWebPreviewSetAppearanceMode([sender representedObject]);
+}
+
+- (void)takeWebPreviewPrintStyleFrom:(id)sender
+{
+	OakWebPreviewSetPrintStyleMode([sender representedObject]);
 }
 
 - (void)takeThemeAppearanceFrom:(id)sender
