@@ -1,0 +1,71 @@
+name: Retry starved CI runs
+
+# GitHub's macOS arm64 runners are short of capacity (actions/runner-images
+# issue 15291). A job that never gets a runner is cancelled with the annotation
+# "The job was not acquired by Runner of type hosted even after multiple
+# attempts", and the CI run ends as a failure although nothing was built.
+#
+# When a CI run ends that way this re-runs its failed jobs, up to MAX_ATTEMPTS
+# attempts in all. A run with a real build or test failure, or one that a
+# person cancelled, is left alone.
+#
+# Merge queue runs are left alone too: a pull request whose queued check fails
+# is removed from the queue, and a re-run does not put it back.
+#
+# This job never checks out code. It reads job results and asks for a re-run.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+env:
+  MAX_ATTEMPTS: 15
+
+jobs:
+  retry:
+    name: Retry starved CI runs
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.event != 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-run the jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+
+          if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+            echo "Attempt $ATTEMPT of $MAX_ATTEMPTS: giving up on run $RUN_ID."
+            exit 0
+          fi
+
+          # Every job of this attempt that did not succeed and was not skipped.
+          jobs=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+
+          if [ -z "$jobs" ]; then
+            echo "No failed jobs in attempt $ATTEMPT of run $RUN_ID."
+            exit 0
+          fi
+
+          # A job's id is also the id of its check run, which holds the annotations.
+          for id in $jobs; do
+            if ! gh api "repos/$GITHUB_REPOSITORY/check-runs/$id/annotations" --jq '.[].message' \
+                | grep -q 'was not acquired by Runner'; then
+              echo "Job $id failed for another reason: not re-running run $RUN_ID."
+              exit 0
+            fi
+          done
+
+          echo "Attempt $ATTEMPT of $MAX_ATTEMPTS got no runner: re-running the failed jobs of run $RUN_ID."
+          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed
