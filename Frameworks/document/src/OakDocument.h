@@ -64,6 +64,11 @@ typedef NS_ENUM(NSInteger, OakDocumentIOResult) {
 
 - (NSString*)displayNameWithExtension:(BOOL)flag;
 
+// File name to offer in the save panel for an untitled document: the
+// cleaned first non-blank line when it looks like a title, otherwise
+// displayNameWithExtension:. Never affects displayName (tab titles).
+- (NSString*)suggestedSaveName;
+
 - (void)loadModalForWindow:(NSWindow*)aWindow completionHandler:(void(^)(OakDocumentIOResult result, NSString* errorMessage, oak::uuid_t const& filterUUID))block;
 - (void)saveModalForWindow:(NSWindow*)aWindow completionHandler:(void(^)(OakDocumentIOResult result, NSString* errorMessage, oak::uuid_t const& filterUUID))block;
 

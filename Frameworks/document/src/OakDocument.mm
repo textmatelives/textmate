@@ -142,6 +142,120 @@ namespace document
 
 	} marks;
 
+	// ================
+	// = Save names   =
+	// ================
+
+	static std::string trim_copy (std::string const& str)
+	{
+		auto const is_space = [](unsigned char c) { return std::isspace(c) != 0; };
+		auto const first    = std::find_if_not(str.begin(), str.end(), is_space);
+		auto const last     = std::find_if_not(str.rbegin(), str.rend(), is_space).base();
+		if(first >= last)
+			return NULL_STR;
+		return std::string(first, last);
+	}
+
+	// Clean a first line into a file-name suggestion, Word-style. Returns
+	// an empty string when the line does not look like a title (code,
+	// markup, punctuation-only), so callers fall back to “untitled”.
+	static std::string suggested_name_from_line (std::string const& line)
+	{
+		std::string res = trim_copy(line);
+
+		// Markdown heading: “# Title” (# not followed by a space is not one).
+		if(res.size() > 1 && res[0] == '#')
+		{
+			size_t i = 0;
+			while(i < res.size() && res[i] == '#')
+				++i;
+			if(i == res.size() || std::isspace(static_cast<unsigned char>(res[i])))
+				res = trim_copy(res.substr(i));
+		}
+
+		// Block quote.
+		while(!res.empty() && res[0] == '>')
+			res = trim_copy(res.substr(1));
+
+		// Surrounding quotes.
+		if(res.size() >= 2 && ((res.front() == '"' && res.back() == '"') || (res.front() == '\'' && res.back() == '\'')))
+			res = trim_copy(res.substr(1, res.size() - 2));
+
+		if(res.empty())
+			return NULL_STR;
+
+		// Markup, shebangs and comments are not titles.
+		if(res[0] == '#' || res[0] == '<' || res[0] == '/' || res[0] == '!' || res[0] == '%')
+			return NULL_STR;
+
+		// Code punctuation and path separators are not titles either.
+		if(res.find_first_of("/\\;={}[]<>|") != std::string::npos)
+			return NULL_STR;
+		for(unsigned char c : res)
+		{
+			if(c < 0x20 || c == 0x7f)
+				return NULL_STR;
+		}
+
+		// Lines starting with a code keyword are not titles.
+		{
+			std::string first_word = res.substr(0, res.find_first_of(" \t"));
+			for(char& c : first_word)
+				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			static char const* const kCodeStarters[] = {
+				"const", "def", "echo", "for", "from", "func", "function", "if", "import", "include", "int", "let", "package", "private", "public", "return", "static", "switch", "using", "var", "void", "while",
+			};
+			for(char const* starter : kCodeStarters)
+			{
+				if(first_word == starter)
+					return NULL_STR;
+			}
+		}
+
+		// Collapse whitespace runs, drop colons (separators in file names).
+		std::string cleaned;
+		bool pending_space = false;
+		for(char ch : res)
+		{
+			unsigned char const c = static_cast<unsigned char>(ch);
+			if(c == ':')
+				continue;
+			if(std::isspace(c))
+			{
+				pending_space = !cleaned.empty();
+				continue;
+			}
+			if(pending_space)
+			{
+				cleaned += ' ';
+				pending_space = false;
+			}
+			cleaned += ch;
+		}
+		while(!cleaned.empty() && (cleaned.back() == '.' || cleaned.back() == ','))
+			cleaned.pop_back();
+
+		if(cleaned.size() < 3)
+			return NULL_STR;
+
+		// Truncate at a word boundary, without splitting a UTF-8 sequence.
+		if(cleaned.size() > 60)
+		{
+			size_t cut = cleaned.rfind(' ', 60);
+			if(cut == std::string::npos || cut == 0)
+			{
+				cut = 60;
+				while(cut > 0 && (static_cast<unsigned char>(cleaned[cut]) & 0xC0) == 0x80)
+					--cut;
+			}
+			cleaned = cleaned.substr(0, cut);
+			while(!cleaned.empty() && (cleaned.back() == '.' || cleaned.back() == ','))
+				cleaned.pop_back();
+		}
+
+		return cleaned.size() >= 3 ? cleaned : NULL_STR;
+	}
+
 } /* document */
 
 // ===================================
@@ -488,6 +602,32 @@ static void* kDocumentEditedObserverContext = &kDocumentEditedObserverContext;
 		}
 	}
 	return res;
+}
+
+- (NSString*)suggestedSaveName
+{
+	NSString* fallback = [self displayNameWithExtension:YES];
+	if(_path || !_buffer)
+		return fallback;
+
+	size_t const lineCount = std::min<size_t>(_buffer->lines(), 50);
+	for(size_t lineNo = 0; lineNo < lineCount; ++lineNo)
+	{
+		std::string const line = _buffer->substr(_buffer->begin(lineNo), _buffer->eol(lineNo));
+		if(document::trim_copy(line).empty())
+			continue;
+
+		std::string const name = document::suggested_name_from_line(line);
+		if(name.empty())
+			return fallback;
+
+		NSString* res = to_ns(name);
+		NSString* ext = [fallback pathExtension];
+		if(OakNotEmptyString(ext) && [[res pathExtension] caseInsensitiveCompare:ext] != NSOrderedSame)
+			res = [res stringByAppendingPathExtension:ext];
+		return res;
+	}
+	return fallback;
 }
 
 - (void)setPath:(NSString*)newPath
@@ -927,7 +1067,7 @@ static void* kDocumentEditedObserverContext = &kDocumentEditedObserverContext;
 				if(!_window)
 					return;
 
-				[OakSavePanel showWithPath:[_document displayNameWithExtension:YES] directory:_document.directory fowWindow:_window encoding:encoding::type(to_s(_document.diskNewlines), to_s(_document.diskEncoding)) fileType:_document.fileType completionHandler:^(NSString* path, encoding::type const& encoding){
+				[OakSavePanel showWithPath:[_document suggestedSaveName] directory:_document.directory fowWindow:_window encoding:encoding::type(to_s(_document.diskNewlines), to_s(_document.diskEncoding)) fileType:_document.fileType completionHandler:^(NSString* path, encoding::type const& encoding){
 					if(path)
 					{
 						_document.path         = path;
