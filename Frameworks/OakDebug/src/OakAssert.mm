@@ -197,5 +197,7 @@ void OakBadAssertion (char const* name, char const* format, ...)
 	    "%{public}s"
 	    "------------------------------------------------------------\n"
 	    "%{public}s", name, info.c_str(), OakStackDump(2).c_str());
+	// os_log does not reach a terminal: say why the process is about to end
+	fprintf(stderr, "ASSERTION FAILURE: %s\n%s", name, info.c_str());
 	_exit(EXIT_FAILURE);
 }
