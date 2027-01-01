@@ -539,7 +539,7 @@ static void SnapWindowToContent (NSWindow* window)
 		}
 	}
 
-	if(self.replaceString && ![self.replaceString isEqualToString:OakPasteboard.findPasteboard.current.string])
+	if(self.replaceString && ![self.replaceString isEqualToString:OakPasteboard.replacePasteboard.current.string])
 		[OakPasteboard.replacePasteboard addEntryWithString:self.replaceString];
 
 	return res;
