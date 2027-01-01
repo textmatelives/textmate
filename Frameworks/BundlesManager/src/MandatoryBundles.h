@@ -51,7 +51,7 @@ static struct TMMandatoryBundle const kTMMandatoryBundles[] = {
 		"A4380B27-F366-4C70-A542-B00D26ED997E",
 		"Themes",
 		"https://github.com/textmatelives/themes.tmbundle",
-		"e6e918506291b2dec178ad1b7e6f04653d25818c",
+		"12e3d0596b3508b911e8ddb829a00956aa97a572",
 		"Themes",
 	},
 };
