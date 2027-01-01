@@ -112,7 +112,8 @@
 	[savePanel setTreatsFilePackagesAsDirectories:YES];
 	if(aDirectorySuggestion)
 		[savePanel setDirectoryURL:[NSURL fileURLWithPath:aDirectorySuggestion]];
-	[savePanel setNameFieldStringValue:[aPathSuggestion lastPathComponent]];
+	NSString* panelName = [aPathSuggestion lastPathComponent];
+	[savePanel setNameFieldStringValue:[panelName length] ? panelName : @"untitled"];
 	[savePanel setAccessoryView:optionsViewController.view];
 	[optionsViewController updateSettings:[optionsViewController encodingForURL:[savePanel URL]]];
 	savePanel.delegate = optionsViewController;

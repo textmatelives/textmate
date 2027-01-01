@@ -55,6 +55,17 @@ void test_suggested_save_name_rejects_short_and_empty_documents ()
 	OAK_ASSERT(SuggestedIsUntitled(@"\n\n"));
 }
 
+void test_suggested_save_name_is_never_nil_for_invalid_utf8 ()
+{
+	// A lone 0xE9 byte is not valid UTF-8; converting it must not hand a
+	// nil name to NSSavePanel (which asserts aString != nil).
+	NSData* data     = [NSData dataWithBytes:"caf\xe9 title\nBody text." length:sizeof("caf\xe9 title\nBody text.") - 1];
+	OakDocument* doc = [OakDocument documentWithData:data fileType:@"text.plain" customName:nil];
+	NSString* name   = [doc suggestedSaveName];
+	OAK_ASSERT(name != nil);
+	OAK_ASSERT([name length] > 0);
+}
+
 void test_suggested_save_name_keeps_the_grammar_extension ()
 {
 	OakDocument* titled   = [OakDocument documentWithString:@"My Report Title\nBody." fileType:@"text.plain" customName:nil];

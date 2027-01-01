@@ -607,6 +607,8 @@ static void* kDocumentEditedObserverContext = &kDocumentEditedObserverContext;
 - (NSString*)suggestedSaveName
 {
 	NSString* fallback = [self displayNameWithExtension:YES];
+	if(!OakNotEmptyString(fallback))
+		return @"untitled";
 	if(_path || !_buffer)
 		return fallback;
 
@@ -622,6 +624,8 @@ static void* kDocumentEditedObserverContext = &kDocumentEditedObserverContext;
 			return fallback;
 
 		NSString* res = to_ns(name);
+		if(!res) // cleaned bytes were not valid UTF-8
+			return fallback;
 		NSString* ext = [fallback pathExtension];
 		if(OakNotEmptyString(ext) && [[res pathExtension] caseInsensitiveCompare:ext] != NSOrderedSame)
 			res = [res stringByAppendingPathExtension:ext];
