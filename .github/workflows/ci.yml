@@ -5,13 +5,16 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
 
 jobs:
-  # Delegates to the reusable workflow, which runs `build` and `test` as two
-  # independent jobs. Both must pass for a PR to be viable. The check contexts
-  # GitHub reports are `build-and-test / build` and `build-and-test / test`
-  # (i.e. <this-job-id> / <reusable-job-id>) — required-status-check names on
-  # `main` must be updated to match (the old single `build-test` context is no
-  # longer produced).
+  # Delegates to the reusable workflow, which holds `build` and `test` as two
+  # independent jobs. To spare macOS runners, a pull request update runs only
+  # `test` and the merge queue runs only `build`; a push to main runs both.
+  # A skipped job reports success, so both check contexts are always reported:
+  # `build-and-test / build` and `build-and-test / test`
+  # (i.e. <this-job-id> / <reusable-job-id>). They are the required status
+  # checks on `main`, together with `Build chain guard`.
   build-and-test:
     uses: ./.github/workflows/build-and-test.yml

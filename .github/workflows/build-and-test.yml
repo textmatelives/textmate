@@ -3,11 +3,16 @@ name: Build and Test
 # Reusable workflow: isolates build and test into two independent jobs so a
 # caller (ci.yml on PRs, release.yml as a release gate) can require BOTH to
 # pass. Invoked via `uses: ./.github/workflows/build-and-test.yml`.
+#
+# `github.event_name` is the event of the calling workflow. A pull request
+# update skips `build` and the merge queue skips `test`, so each of those needs
+# one macOS runner. Every other caller (a push to main, a release) runs both.
 on:
   workflow_call:
 
 jobs:
   build:
+    if: github.event_name != 'pull_request'
     runs-on: macos-26   # Xcode 26.4.1 default → actool .icon support
     timeout-minutes: 15
     steps:
@@ -27,6 +32,7 @@ jobs:
         run: cmake --build build --target TextMate
 
   test:
+    if: github.event_name != 'merge_group'
     runs-on: macos-26   # Xcode 26.4.1 default → actool .icon support
     timeout-minutes: 15
     steps:
