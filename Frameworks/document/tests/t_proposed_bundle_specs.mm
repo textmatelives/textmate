@@ -1,5 +1,6 @@
 #import "../src/OakDocument.h"
 #import "../src/OakDocument Private.h"
+#import "../src/OakDocumentController.h"
 #import <BundlesManager/BundleSpec.h>
 #import <BundlesManager/BundleRegistry.h>
 #import <test/jail.h>
@@ -44,7 +45,7 @@ void test_untitled_document_returns_empty ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:nil];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:nil];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT(specs != nil);
 	OAK_ASSERT_EQ(specs.count, 0u);
@@ -58,7 +59,7 @@ void test_document_no_extension_returns_empty ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/Makefile"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/Makefile"];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT(specs != nil);
 	OAK_ASSERT_EQ(specs.count, 0u);
@@ -72,7 +73,7 @@ void test_known_extension_uninstalled_returns_spec ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/hello.py"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/hello.py"];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT_EQ(specs.count, 1u);
 	OAK_ASSERT([specs.firstObject.uuid isEqual:python.uuid]);
@@ -87,7 +88,7 @@ void test_known_extension_installed_returns_empty ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/hello.py"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/hello.py"];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT_EQ(specs.count, 0u);
 }
@@ -100,7 +101,7 @@ void test_unknown_extension_returns_empty ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/unknown.xyz"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/unknown.xyz"];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT_EQ(specs.count, 0u);
 }
@@ -115,7 +116,7 @@ void test_uppercase_extension_resolves ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/HELLO.PY"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/HELLO.PY"];
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT_EQ(specs.count, 1u);
 }
@@ -131,7 +132,7 @@ void test_virtual_path_takes_precedence ()
 		@"py": @{ @"bundleUUID": kPythonUUID, @"bundleName": @"Python" },
 	});
 
-	OakDocument* doc = [[OakDocument alloc] initWithPath:@"/tmp/no_ext_here"];
+	OakDocument* doc = [OakDocumentController.sharedInstance documentWithPath:@"/tmp/no_ext_here"];
 	doc.virtualPath = @"/tmp/actually.py";
 	NSArray<BundleSpec*>* specs = [doc proposedBundleSpecsUsingRegistry:reg];
 	OAK_ASSERT_EQ(specs.count, 1u);
