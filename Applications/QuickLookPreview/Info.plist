@@ -31,6 +31,7 @@
 				<string>public.source-code</string>
 				<string>public.plain-text</string>
 				<string>public.text</string>
+				<string>public.json</string>
 				<string>public.python-script</string>
 				<string>public.ruby-script</string>
 				<string>net.daringfireball.markdown</string>
