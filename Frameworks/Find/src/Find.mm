@@ -17,7 +17,6 @@
 #import <OakAppKit/OakScaledContainerView.h>
 #import <OakAppKit/OakTransitionViewController.h>
 #import <OakAppKit/OakUIConstructionFunctions.h>
-#import <OakAppKit/OakScaledContainerView.h>
 #import <MenuBuilder/MenuBuilder.h>
 #import <Preferences/Keys.h>
 #import <ns/ns.h>
@@ -242,6 +241,19 @@ static NSButton* OakCreateHistoryButton (NSString* toolTip)
 		self.window = window;
 		[self updateWindowTitle];
 	}
+}
+
+// A find/replace field recomputed its intrinsic height. Snap the window
+// to the content only while the results outline is hidden: with results
+// showing, their flexible space is not part of the container's intrinsic
+// height, and the field simply grows into the slack.
+- (void)textFieldControllerDidChangeIntrinsicSize:(FFTextFieldViewController*)controller
+{
+	// controller.view.window, not self.window: during loadWindow the
+	// latter is not yet assigned, and asking for it would re-enter
+	// loadWindow recursively.
+	if(!self.showsResultsOutlineView)
+		OakSnapWindowToContent(controller.view.window);
 }
 
 - (void)menuNeedsUpdate:(NSMenu*)aMenu

@@ -27,3 +27,28 @@ void test_find_field_grows_window_live ()
 	[find.window close];
 	[[NSUserDefaults standardUserDefaults] removeObjectForKey:@"NSWindow Frame WindowGrowthProbe"];
 }
+
+void test_find_field_growth_waits_with_results_showing ()
+{
+	Find* find = [[Find alloc] init];
+	find.window.frameAutosaveName = @"WindowGrowthProbeResults";
+	[find setValue:@YES forKey:@"showsResultsOutlineView"];
+
+	FFTextFieldViewController* vc = [find valueForKey:@"findTextFieldViewController"];
+	vc.stringValue = @"one";
+	[find.window layoutIfNeeded];
+	CGFloat const shownHeight = NSHeight(find.window.frame);
+
+	// With results showing, the field grows into the results slack:
+	// the window keeps its height in both directions.
+	vc.stringValue = @"one\ntwo\nthree";
+	[find.window layoutIfNeeded];
+	OAK_ASSERT(fabs(NSHeight(find.window.frame) - shownHeight) < 1.0);
+
+	vc.stringValue = @"one";
+	[find.window layoutIfNeeded];
+	OAK_ASSERT(fabs(NSHeight(find.window.frame) - shownHeight) < 1.0);
+
+	[find.window close];
+	[[NSUserDefaults standardUserDefaults] removeObjectForKey:@"NSWindow Frame WindowGrowthProbeResults"];
+}
