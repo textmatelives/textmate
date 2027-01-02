@@ -421,6 +421,17 @@ void test_move_uuid_within_main_menu ()
 		OAK_ASSERT_EQ(items[1], FirstUUID);
 		OAK_ASSERT_EQ(items_at(info, "mainMenu.items").size(), 1);
 	}
+
+	// Removal drops exactly the uuid and holds the order of the rest.
+	{
+		plist::dictionary_t info = make_info_plist();
+		OAK_ASSERT(bundles::insert_uuid_into_main_menu_at_index(info, BundleUUID, BundleUUID, ThirdUUID, 99));
+		OAK_ASSERT(bundles::remove_uuid_from_main_menu(info, BundleUUID, BundleUUID, SecondUUID));
+		auto items = items_at(info, "mainMenu.items");
+		OAK_ASSERT_EQ(items.size(), 2);
+		OAK_ASSERT_EQ(items[0], FirstUUID);
+		OAK_ASSERT_EQ(items[1], ThirdUUID);
+	}
 }
 
 void test_submenu_and_separator_main_menu ()

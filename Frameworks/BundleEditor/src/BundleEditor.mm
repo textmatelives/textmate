@@ -90,6 +90,7 @@
 - (void)deleteDividerAtAnchor:(NSMenuItem*)sender;
 - (void)deleteCategoryAtAnchor:(NSMenuItem*)sender;
 - (void)deleteItemAtAnchor:(NSMenuItem*)sender;
+- (void)performDeleteItem:(bundles::item_ptr const&)item bundle:(bundles::item_ptr const&)bundle parentMenu:(oak::uuid_t const&)parentMenu index:(size_t)index pane:(NSInteger)pane;
 - (void)flushPendingRebuild;
 - (NSMenu*)contextMenuForTableView:(NSTableView*)tableView row:(NSInteger)row;
 - (void)renameCategoryAtAnchor:(NSMenuItem*)sender;
@@ -754,8 +755,22 @@ static CGFloat const kPaneWidth = 190;
 	// Trashing fires an async FSEvent reload from disk (plus the explicit
 	// reloadPath: below), which would visually wipe any unstaged moves, so
 	// persist first. Snapshot for rollback.
+	// Persist only this bundle's staged edits: saving everything would
+	// silently commit half-finished work in other bundles. Snapshot for
+	// rollback; other bundles' edits stay unstaged.
+	bundles::item_ptr scopeBundle = bundleItem->kind() == bundles::kItemTypeBundle ? bundleItem : bundleItem->bundle();
 	std::map<bundles::item_ptr, plist::dictionary_t> savedChanges = changes;
-	changes.erase(bundleItem); // doomed anyway; keeps save from pointlessly writing it
+	std::map<bundles::item_ptr, plist::dictionary_t> pendingChanges;
+	changes.clear();
+	for(auto const& pair : savedChanges)
+	{
+		if(pair.first == bundleItem)
+			continue; // doomed anyway; keeps save from pointlessly writing it
+		if(pair.first == scopeBundle || (scopeBundle && pair.first->bundle() == scopeBundle))
+			changes[pair.first] = pair.second;
+		else
+			pendingChanges[pair.first] = pair.second;
+	}
 	[self saveDocument:nil];
 	if(!changes.empty())
 	{
@@ -763,6 +778,7 @@ static CGFloat const kPaneWidth = 190;
 		[self didChangeModifiedState];
 		return;
 	}
+	changes = pendingChanges;
 	if(bundleItem->move_to_trash())
 	{
 		OakPlayUISound(OakSoundDidTrashItemUISound);
@@ -1144,7 +1160,9 @@ static CGFloat const kPaneWidth = 190;
 		NSArray* anchor = [self addInsertItemsToMenu:menu forEntry:entry inTableView:tableView];
 		if(anchor && item->kind() != bundles::kItemTypeBundle)
 		{
-			NSMenuItem* deleteItem = [menu insertItemWithTitle:@"Delete Item" action:@selector(deleteItemAtAnchor:) keyEquivalent:@"" atIndex:0];
+			// Below the separator with the other insert actions, not on top:
+			// for shipped items there is still no editor-side undo.
+			NSMenuItem* deleteItem = [menu addItemWithTitle:@"Delete Item" action:@selector(deleteItemAtAnchor:) keyEquivalent:@""];
 			deleteItem.target = self;
 			deleteItem.representedObject = anchor;
 		}
@@ -1957,6 +1975,9 @@ static std::vector<std::string> menuEntryStrings (plist::dictionary_t const& inf
 // (plist) and the index. move_to_trash() trashes a local single-path file;
 // shipped items and local deltas over them get an isDeleted tombstone
 // delta in the Managed copy instead, leaving shipped files untouched.
+// The tombstone case has no editor-side undo (restoring means removing
+// the delta file by hand), so it asks first; a local trash is undoable
+// from the Trash.
 - (void)deleteItemAtAnchor:(NSMenuItem*)sender
 {
 	oak::uuid_t parentMenu;
@@ -1976,10 +1997,35 @@ static std::vector<std::string> menuEntryStrings (plist::dictionary_t const& inf
 		return;
 	}
 
+	// Mirror move_to_trash(): only a local single-path item is trashed;
+	// everything else with paths becomes a tombstone delta.
+	bool const tombstones = !item->paths().empty() && !(item->local() && item->paths().size() == 1);
+	if(!tombstones)
+	{
+		[self performDeleteItem:item bundle:bundle parentMenu:parentMenu index:index pane:pane];
+		return;
+	}
+
+	NSString* itemName = [NSString stringWithCxxString:item->name()];
+	NSString* informative = [NSString stringWithFormat:@"\u201c%@\u201d is a shipped item. Deleting it writes a tombstone delta in your user copy; the shipped file is left untouched. To undo, remove the isDeleted delta under ~/Library/Application Support/TextMate/Bundles.", itemName];
+	NSAlert* alert = [NSAlert tmAlertWithMessageText:@"Delete Shipped Item?" informativeText:informative buttons:@"Delete", @"Cancel", nil];
+	[alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse returnCode){
+		if(returnCode == NSAlertFirstButtonReturn)
+			[self performDeleteItem:item bundle:bundle parentMenu:parentMenu index:index pane:pane];
+	}];
+}
+
+- (void)performDeleteItem:(bundles::item_ptr const&)item bundle:(bundles::item_ptr const&)bundle parentMenu:(oak::uuid_t const&)parentMenu index:(size_t)index pane:(NSInteger)pane
+{
+	[self commitEditing];
+
 	std::string const bundleStr = to_s(bundle->uuid()), menuStr = to_s(parentMenu), itemStr = to_s(item->uuid());
 
 	// Trashing fires an async FSEvent reload from disk, which would visually
-	// wipe any unstaged moves, so persist first. Snapshot for rollback.
+	// wipe any unstaged moves, so persist the menu removal first. Only the
+	// bundle's own plist is saved: committing every pending edit would
+	// silently write half-finished work in other bundles, which stays
+	// unstaged. Snapshot for rollback.
 	auto base = changes.find(bundle);
 	plist::dictionary_t infoPlist = base != changes.end() ? base->second : bundle->plist();
 	if(!bundles::remove_uuid_from_main_menu(infoPlist, bundleStr, menuStr, itemStr))
@@ -1988,9 +2034,12 @@ static std::vector<std::string> menuEntryStrings (plist::dictionary_t const& inf
 		return;
 	}
 	std::map<bundles::item_ptr, plist::dictionary_t> savedChanges = changes;
+	std::map<bundles::item_ptr, plist::dictionary_t> pendingChanges = savedChanges;
+	pendingChanges.erase(item);
+	pendingChanges.erase(bundle);
+	changes.clear();
 	if(!plist::equal(infoPlist, bundle->plist()))
 		changes[bundle] = infoPlist;
-	changes.erase(item); // doomed anyway; keeps save from pointlessly writing it
 	[self saveDocument:nil];
 	if(!changes.empty())
 	{
@@ -1998,6 +2047,7 @@ static std::vector<std::string> menuEntryStrings (plist::dictionary_t const& inf
 		[self didChangeModifiedState];
 		return;
 	}
+	changes = pendingChanges;
 	if(!item->move_to_trash())
 	{
 		os_log_error(OS_LOG_DEFAULT, "BundleEditor: delete item failed, could not trash %{public}s", itemStr.c_str());
