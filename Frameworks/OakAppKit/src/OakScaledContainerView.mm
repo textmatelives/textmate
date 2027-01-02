@@ -265,6 +265,22 @@ void OakSetScaledWindowContentView (NSWindow* window, NSView* contentView)
 	}
 }
 
+void OakSnapWindowToContent (NSWindow* window)
+{
+	[window layoutIfNeeded];
+	for(NSView* view in window.contentView.subviews)
+	{
+		if(![view isKindOfClass:[OakScaledContainerView class]])
+			continue;
+
+		CGFloat height  = view.intrinsicContentSize.height;
+		NSRect  content = [window contentRectForFrameRect:window.frame];
+		if(NSHeight(content) != height)
+			[window setFrame:[window frameRectForContentRect:NSMakeRect(NSMinX(content), NSMaxY(content) - height, NSWidth(content), height)] display:NO];
+		return;
+	}
+}
+
 CGFloat OakScaledContainerScaleForView (NSView* view)
 {
 	for(NSView* candidate = view; candidate; candidate = candidate.superview)

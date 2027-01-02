@@ -3,6 +3,10 @@
 #include <scope/scope.h>
 
 // Test-visible subset of the field controller’s snippet support.
+@interface FFTextFieldViewController (Private)
+- (void)fieldDidChangeIntrinsicSize;
+@end
+
 @interface FFTextFieldViewController (SnippetSupport)
 - (NSString*)grammarName;
 - (scope::context_t)scopeContextForField;

@@ -36,6 +36,11 @@
 
 	self.myIntrinsicContentSize = NSMakeSize(NSViewNoIntrinsicMetric, MAX(22, MIN([cell cellSizeForBounds:NSMakeRect(0, 0, NSWidth([self bounds]), CGFLOAT_MAX)].height, 225)));
 	[self invalidateIntrinsicContentSize];
+	// The field does not know the window's other panes (e.g. Find's
+	// results outline, whose flexible space the container's intrinsic
+	// height excludes), so report the change and let the window
+	// controller decide whether snapping is appropriate right now.
+	[self.fieldController fieldDidChangeIntrinsicSize];
 }
 
 // The field answers the bundle system with its grammar scope (e.g. the
@@ -127,6 +132,10 @@ static NSUInteger BytesToUTF16 (NSString* str, size_t byteOffset)
 	NSString* prefix = [[NSString alloc] initWithBytes:data.bytes length:byteOffset encoding:NSUTF8StringEncoding];
 	return prefix ? prefix.length : NSNotFound;
 }
+
+@protocol FFIntrinsicSizeDelegate <NSObject>
+- (void)textFieldControllerDidChangeIntrinsicSize:(FFTextFieldViewController*)controller;
+@end
 
 @implementation FFTextFieldViewController
 - (instancetype)initWithPasteboard:(OakPasteboard*)pasteboard grammarName:(NSString*)grammarName
@@ -221,6 +230,13 @@ static NSUInteger BytesToUTF16 (NSString* str, size_t byteOffset)
 - (NSString*)grammarName
 {
 	return _grammarName;
+}
+
+- (void)fieldDidChangeIntrinsicSize
+{
+	id<FFIntrinsicSizeDelegate> delegate = (id)_textField.window.delegate;
+	if([delegate respondsToSelector:@selector(textFieldControllerDidChangeIntrinsicSize:)])
+		[delegate textFieldControllerDidChangeIntrinsicSize:self];
 }
 
 - (scope::context_t)scopeContextForField
