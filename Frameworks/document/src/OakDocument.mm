@@ -159,7 +159,7 @@ namespace document
 	// Clean a first line into a file-name suggestion, Word-style. Returns
 	// an empty string when the line does not look like a title (code,
 	// markup, punctuation-only), so callers fall back to “untitled”.
-	static std::string suggested_name_from_line (std::string const& line)
+	static std::string suggested_name_from_line (std::string const& line, bool prose = false)
 	{
 		std::string res = trim_copy(line);
 
@@ -215,7 +215,14 @@ namespace document
 		if(res.size() >= 2 && ((res.front() == '"' && res.back() == '"') || (res.front() == '\'' && res.back() == '\'')))
 			res = trim_copy(res.substr(1, res.size() - 2));
 
-		if(res.empty())
+		if(res.empty() || res == NULL_STR)
+			return NULL_STR;
+
+		// A leading dot would make a hidden file (".hidden start").
+		while(!res.empty() && res[0] == '.')
+			res = trim_copy(res.substr(1));
+
+		if(res.empty() || res == NULL_STR)
 			return NULL_STR;
 
 		// Markup and shebangs are not titles.
@@ -231,7 +238,10 @@ namespace document
 				return NULL_STR;
 		}
 
-		// Lines starting with a code keyword are not titles.
+		// Lines starting with a code keyword are not titles — except in
+		// prose grammars (text.*), where "If only we had known" is a title;
+		// there only fenced code blocks are excluded (see the caller).
+		if(!prose)
 		{
 			std::string first_word = res.substr(0, res.find_first_of(" \t"));
 			for(char& c : first_word)
@@ -646,15 +656,31 @@ static void* kDocumentEditedObserverContext = &kDocumentEditedObserverContext;
 	if(_path || !_buffer)
 		return fallback;
 
+	std::string const fileType = _fileType ? to_s(_fileType) : NULL_STR;
+	bool const prose = fileType.rfind("text.", 0) == 0;
+	bool inCodeBlock = false;
+
 	size_t const lineCount = std::min<size_t>(_buffer->lines(), 50);
 	for(size_t lineNo = 0; lineNo < lineCount; ++lineNo)
 	{
 		std::string const line = _buffer->substr(_buffer->begin(lineNo), _buffer->eol(lineNo));
-		if(document::trim_copy(line).empty())
+		// trim_copy reports an all-whitespace line as NULL_STR, which is
+		// not empty — compare against the sentinel, or blank leading
+		// lines defeat the suggestion entirely.
+		std::string const trimmed = document::trim_copy(line);
+		if(trimmed.empty() || trimmed == NULL_STR)
 			continue;
 
-		std::string const name = document::suggested_name_from_line(line);
-		if(name.empty())
+		if(prose && (trimmed.rfind("```", 0) == 0 || trimmed.rfind("~~~", 0) == 0))
+		{
+			inCodeBlock = !inCodeBlock;
+			continue;
+		}
+		if(inCodeBlock)
+			continue;
+
+		std::string const name = document::suggested_name_from_line(line, prose);
+		if(name.empty() || name == NULL_STR)
 			return fallback;
 
 		NSString* res = to_ns(name);

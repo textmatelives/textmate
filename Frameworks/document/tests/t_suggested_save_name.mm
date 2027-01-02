@@ -6,15 +6,25 @@
 // without its extension, since the grammar extension depends on which
 // bundles the test runner has loaded.
 
+static NSString* SuggestedBaseNameForType (NSString* content, NSString* fileType)
+{
+	OakDocument* doc = [OakDocument documentWithString:content fileType:fileType customName:nil];
+	return [[doc suggestedSaveName] stringByDeletingPathExtension];
+}
+
 static NSString* SuggestedBaseName (NSString* content)
 {
-	OakDocument* doc = [OakDocument documentWithString:content fileType:@"text.plain" customName:nil];
-	return [[doc suggestedSaveName] stringByDeletingPathExtension];
+	return SuggestedBaseNameForType(content, @"text.plain");
+}
+
+static BOOL SuggestedIsUntitledForType (NSString* content, NSString* fileType)
+{
+	return [SuggestedBaseNameForType(content, fileType) hasPrefix:@"untitled"];
 }
 
 static BOOL SuggestedIsUntitled (NSString* content)
 {
-	return [SuggestedBaseName(content) hasPrefix:@"untitled"];
+	return SuggestedIsUntitledForType(content, @"text.plain");
 }
 
 void test_suggested_save_name_uses_plain_first_line ()
@@ -53,12 +63,28 @@ void test_suggested_save_name_offers_comment_first_lines ()
 
 void test_suggested_save_name_rejects_code_first_lines ()
 {
-	OAK_ASSERT(SuggestedIsUntitled(@"#!/usr/bin/env ruby\nputs 1"));
-	OAK_ASSERT(SuggestedIsUntitled(@"<?xml version=\"1.0\"?>\n<root/>"));
-	OAK_ASSERT(SuggestedIsUntitled(@"#include <stdio.h>\nint main() {}"));
-	OAK_ASSERT(SuggestedIsUntitled(@"import os\nprint(1)"));
-	OAK_ASSERT(SuggestedIsUntitled(@"x = {a: 1}\nBody text."));
-	OAK_ASSERT(SuggestedIsUntitled(@"a/b testing\nBody text."));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"#!/usr/bin/env ruby\nputs 1", @"source.ruby"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"<?xml version=\"1.0\"?>\n<root/>", @"text.xml"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"#include <stdio.h>\nint main() {}", @"source.c"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"import os\nprint(1)", @"source.python"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"x = {a: 1}\nBody text.", @"source.python"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"a/b testing\nBody text.", @"source.c"));
+	OAK_ASSERT(SuggestedIsUntitledForType(@"if only we had known\nBody text.", @"source.python"));
+}
+
+void test_suggested_save_name_accepts_prose_keywords_and_skips_codeblocks ()
+{
+	// In prose grammars a keyword starter is a title, not code.
+	OAK_ASSERT([SuggestedBaseNameForType(@"If only we had known\nBody text.", @"text.markdown") isEqualToString:@"If only we had known"]);
+	OAK_ASSERT([SuggestedBaseNameForType(@"Let the data speak\nBody text.", @"text.markdown") isEqualToString:@"Let the data speak"]);
+
+	// Fenced code blocks are skipped, in prose grammars only.
+	OAK_ASSERT([SuggestedBaseNameForType(@"```\nif only we had known\n```\nReal Title Here\nBody text.", @"text.markdown") isEqualToString:@"Real Title Here"]);
+	OAK_ASSERT(SuggestedIsUntitledForType(@"```\ncode only here\n```\n", @"text.markdown"));
+
+	// Leading dots are stripped so the suggestion is not a hidden file.
+	OAK_ASSERT([SuggestedBaseName(@"...and then it happened\nBody text.") isEqualToString:@"and then it happened"]);
+	OAK_ASSERT([SuggestedBaseName(@".hidden start\nBody text.") isEqualToString:@"hidden start"]);
 }
 
 void test_suggested_save_name_rejects_short_and_empty_documents ()
@@ -68,15 +94,16 @@ void test_suggested_save_name_rejects_short_and_empty_documents ()
 	OAK_ASSERT(SuggestedIsUntitled(@"\n\n"));
 }
 
-void test_suggested_save_name_is_never_nil_for_invalid_utf8 ()
+void test_suggested_save_name_handles_multibyte_titles ()
 {
-	// A lone 0xE9 byte is not valid UTF-8; converting it must not hand a
-	// nil name to NSSavePanel (which asserts aString != nil).
-	NSData* data     = [NSData dataWithBytes:"caf\xe9 title\nBody text." length:sizeof("caf\xe9 title\nBody text.") - 1];
-	OakDocument* doc = [OakDocument documentWithData:data fileType:@"text.plain" customName:nil];
-	NSString* name   = [doc suggestedSaveName];
+	// Multi-byte UTF-8 in the title survives cleaning and truncation.
+	// (Invalid UTF-8 cannot be constructed here: documentWithData: trips
+	// the utf8::is_valid assertion in Debug, so the nil-name guard in
+	// suggestedSaveName stays defensive-only.)
+	OakDocument* doc = [OakDocument documentWithString:@"Caf\u00e9 \u00dcber R\u00e9sultats\nBody text." fileType:@"text.plain" customName:nil];
+	NSString* name = [doc suggestedSaveName];
 	OAK_ASSERT(name != nil);
-	OAK_ASSERT([name length] > 0);
+	OAK_ASSERT([[name stringByDeletingPathExtension] isEqualToString:@"Caf\u00e9 \u00dcber R\u00e9sultats"]);
 }
 
 void test_suggested_save_name_keeps_the_grammar_extension ()
